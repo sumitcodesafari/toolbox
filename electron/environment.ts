@@ -171,9 +171,14 @@ export async function getEnvironmentStatus(): Promise<EnvironmentStatus> {
 
   if (isWin) {
     const cscPath = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+    const fastScannerResources =
+      typeof process.resourcesPath === 'string' ? path.join(process.resourcesPath, 'FastScanner.exe') : '';
     const fastScannerDist = path.join(__dirname, 'FastScanner.exe');
     const fastScannerRoot = path.resolve(process.cwd(), 'dist-electron', 'FastScanner.exe');
-    const hasFastScanner = fs.existsSync(fastScannerDist) || fs.existsSync(fastScannerRoot);
+    const hasFastScanner =
+      (Boolean(fastScannerResources) && fs.existsSync(fastScannerResources)) ||
+      fs.existsSync(fastScannerDist) ||
+      fs.existsSync(fastScannerRoot);
 
     const [psCheck, cscCheck] = await Promise.all([
       runVersionCmd(

@@ -17,12 +17,20 @@ const execFileAsync = promisify(execFile);
 const CSC_PATH = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
 
 function getFastScannerPaths(): { exePath: string; csPath: string } {
+  const exeInResources =
+    typeof process.resourcesPath === 'string' ? path.join(process.resourcesPath, 'FastScanner.exe') : '';
   const exeInDist = path.join(__dirname, 'FastScanner.exe');
   const exeInRootDist = path.resolve(process.cwd(), 'dist-electron', 'FastScanner.exe');
   const csInElectron = path.resolve(__dirname, '../electron/native/FastScanner.cs');
   const csInRoot = path.resolve(process.cwd(), 'electron/native/FastScanner.cs');
+  const exePath =
+    exeInResources && fs.existsSync(exeInResources)
+      ? exeInResources
+      : fs.existsSync(exeInDist)
+        ? exeInDist
+        : exeInRootDist;
   return {
-    exePath: fs.existsSync(exeInDist) ? exeInDist : exeInRootDist,
+    exePath,
     csPath: fs.existsSync(csInElectron) ? csInElectron : csInRoot,
   };
 }

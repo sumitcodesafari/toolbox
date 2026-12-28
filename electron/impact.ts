@@ -457,13 +457,12 @@ async function checkActiveLocks(
     }
   }
 
+  const exeInResources =
+    typeof process.resourcesPath === 'string' ? path.join(process.resourcesPath, 'FastScanner.exe') : '';
   const exeInDist = path.join(__dirname, 'FastScanner.exe');
   const exeInRoot = path.resolve(process.cwd(), 'dist-electron', 'FastScanner.exe');
-  const fastExe = fs.existsSync(exeInDist)
-    ? exeInDist
-    : fs.existsSync(exeInRoot)
-      ? exeInRoot
-      : null;
+  const fastExe =
+    [exeInResources, exeInDist, exeInRoot].find((p) => p && fs.existsSync(p)) || null;
 
   if (fastExe) {
     try {

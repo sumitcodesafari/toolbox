@@ -7,7 +7,56 @@
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && tsc -p tsconfig.electron.json && electron .\"",
     "build": "vite build && tsc -p tsconfig.electron.json && node -e \"if(process.platform==='win32'){require('child_process').execFileSync('C:\\\\Windows\\\\Microsoft.NET\\\\Framework64\\\\v4.0.30319\\\\csc.exe',['/nologo','/optimize+','/platform:x64','/out:dist-electron\\\\FastScanner.exe','electron\\\\native\\\\FastScanner.cs'],{stdio:'inherit'})}\"",
     "start": "npm run build && electron .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pack:win": "npm run build && electron-builder --win portable --x64",
+    "pack:mac": "npm run build && electron-builder --mac dir"
+  },
+  "build": {
+    "appId": "com.sumitcodesafari.toolbox",
+    "productName": "Toolbox",
+    "directories": {
+      "output": "dist-app"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "!dist-electron/FastScanner.exe",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "browser-extension",
+        "to": "browser-extension"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "Toolbox.exe",
+      "extraResources": [
+        {
+          "from": "dist-electron/FastScanner.exe",
+          "to": "FastScanner.exe"
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": ["arm64", "x64"]
+        }
+      ],
+      "icon": "assets/icon-mac.png",
+      "category": "public.app-category.utilities",
+      "identity": null
+    }
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
@@ -21,6 +70,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
     "electron": "^33.2.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.5",

@@ -77,11 +77,12 @@ function getAppIconPath(): string | undefined {
 
 function getFastScannerExe(): string | null {
   if (process.platform !== 'win32') return null;
-  const exeInDist = path.join(__dirname, 'FastScanner.exe');
-  const exeInRoot = path.resolve(process.cwd(), 'dist-electron', 'FastScanner.exe');
-  if (fs.existsSync(exeInDist)) return exeInDist;
-  if (fs.existsSync(exeInRoot)) return exeInRoot;
-  return null;
+  const candidates = [
+    typeof process.resourcesPath === 'string' ? path.join(process.resourcesPath, 'FastScanner.exe') : '',
+    path.join(__dirname, 'FastScanner.exe'),
+    path.resolve(process.cwd(), 'dist-electron', 'FastScanner.exe'),
+  ].filter(Boolean);
+  return candidates.find((p) => fs.existsSync(p)) || null;
 }
 
 function isProtectedRootOrSystem(resolved: string): boolean {
@@ -269,9 +270,10 @@ ipcMain.handle('vault:clearAttempts', async () => {
 
 ipcMain.handle('vault:getExtensionDir', async () => {
   const candidates = [
+    typeof process.resourcesPath === 'string' ? path.join(process.resourcesPath, 'browser-extension') : '',
     path.resolve(process.cwd(), 'browser-extension'),
     path.resolve(__dirname, '..', 'browser-extension'),
-  ];
+  ].filter(Boolean);
   return candidates.find((p) => fs.existsSync(p)) || candidates[0];
 });
 
