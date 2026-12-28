@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Toolbox Vault Sync</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      width: 360px;
+      margin: 0;
+      background: #0b0f17;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 12.5px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13.5px;
+      color: #f8fafc;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.12);
+      color: #94a3b8;
+    }
+    .pill.ok { background: rgba(52, 211, 153, 0.14); color: #34d399; }
+    .pill.warn { background: rgba(251, 191, 36, 0.14); color: #fbbf24; }
+    .pill.err { background: rgba(248, 113, 113, 0.14); color: #f87171; }
+    .content { padding: 12px 14px 14px; }
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #64748b;
+      margin: 0 0 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .empty {
+      padding: 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px dashed #1e293b;
+      text-align: center;
+      color: #64748b;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+    .prompt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    .prompt-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+    }
+    .prompt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .prompt-site { font-weight: 700; color: #f1f5f9; font-size: 12.5px; }
+    .prompt-time { font-size: 10.5px; color: #64748b; }
+    .prompt-user { font-size: 11.5px; color: #94a3b8; margin-bottom: 8px; }
+    .row { display: flex; gap: 6px; }
+    button {
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 11.5px;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-primary { background: #2563eb; color: #fff; flex: 1; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-secondary {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      flex: 1;
+    }
+    .btn-secondary:hover { background: #293548; }
+    .btn-ghost {
+      background: transparent;
+      color: #64748b;
+      padding: 4px 6px;
+    }
+    .settings-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+    }
+    label { display: block; margin-top: 8px; color: #94a3b8; font-size: 11px; }
+    label:first-child { margin-top: 0; }
+    input {
+      width: 100%;
+      margin-top: 4px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid #253047;
+      background: #0b0f17;
+      color: #f1f5f9;
+      font-size: 12px;
+    }
+    #status-msg { margin-top: 8px; font-size: 11.5px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Toolbox Vault Sync</span>
+    </div>
+    <span id="conn-pill" class="pill">Checking...</span>
+  </div>
+
+  <div class="content">
+    <div class="section-title">
+      <span>Pending Password Updates</span>
+      <span id="pending-count">0</span>
+    </div>
+
+    <div id="empty-pending" class="empty">
+      No pending password changes. When you change a password on any site, it appears here if you miss the 5s prompt.
+    </div>
+    <div id="prompt-list" class="prompt-list" style="display:none;"></div>
+
+    <div class="section-title">Connection Settings</div>
+    <div class="settings-box">
+      <label>Pairing Token (from Toolbox → Password Vault → Browser Extension)</label>
+      <input id="token" type="password" placeholder="Paste pairing token..." />
+
+      <label>Machine Name Override (optional)</label>
+      <input id="machine" type="text" placeholder="Leave blank to use OS hostname" />
+
+      <div class="row" style="margin-top:10px;">
+        <button id="save" class="btn-primary">Save &amp; Test Connection</button>
+      </div>
+      <div id="status-msg"></div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
