@@ -8,8 +8,8 @@
     "build": "vite build && tsc -p tsconfig.electron.json && node -e \"if(process.platform==='win32'){require('child_process').execFileSync('C:\\\\Windows\\\\Microsoft.NET\\\\Framework64\\\\v4.0.30319\\\\csc.exe',['/nologo','/optimize+','/platform:x64','/out:dist-electron\\\\FastScanner.exe','electron\\\\native\\\\FastScanner.cs'],{stdio:'inherit'})}\"",
     "start": "npm run build && electron .",
     "test": "vitest run",
-    "pack:win": "npm run build && electron-builder --win portable --x64",
-    "pack:mac": "npm run build && electron-builder --mac dmg"
+    "pack:win": "npm run build && electron-builder --win portable --x64 --publish never",
+    "pack:mac": "npm run build && electron-builder --mac dmg --publish never"
   },
   "build": {
     "appId": "com.sumitcodesafari.toolbox",
