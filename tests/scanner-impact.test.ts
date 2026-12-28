@@ -52,13 +52,13 @@ describe('DiskLens scanner & delete impact analyzer', () => {
     expect(clipReport.extensionBreakdown[0].extension).toBe('.mp4');
   }, 15000);
 
-  it('flags Windows system path as CRITICAL risk', async () => {
-    const winDir = process.env.WINDIR || 'C:\\Windows';
-    // Use cachedNode to avoid scanning C:\Windows in unit test
-    const report = await analyzeDeleteImpact(winDir, {
+  it('flags OS system path as CRITICAL risk', async () => {
+    const sysDir = process.platform === 'win32' ? (process.env.WINDIR || 'C:\\Windows') : '/usr';
+    // Use cachedNode to avoid scanning the full OS directory in unit test
+    const report = await analyzeDeleteImpact(sysDir, {
       cachedNode: {
-        name: 'Windows',
-        path: winDir,
+        name: path.basename(sysDir),
+        path: sysDir,
         size: 1024,
         isDirectory: true,
         fileCount: 1,
