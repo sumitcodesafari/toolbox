@@ -42,7 +42,22 @@ jobs:
         run: npx electron-builder --win portable --x64 --publish never
       - name: Build (macOS arm64 + x64)
         if: runner.os == 'macOS'
-        run: npx electron-builder --mac dmg --arm64 --x64 --publish never
+        run: |
+          npx electron-builder --mac dir --arm64 --x64 --publish never
+          for arch in arm64 x64; do
+            if [ "$arch" = "arm64" ]; then
+              APP="dist-app/mac-arm64/Toolbox.app"
+            else
+              APP="dist-app/mac/Toolbox.app"
+            fi
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep --strict "$APP"
+            STAGE="dist-app/dmg-${arch}"
+            rm -rf "$STAGE" && mkdir -p "$STAGE"
+            cp -R "$APP" "$STAGE/"
+            ln -s /Applications "$STAGE/Applications"
+            hdiutil create -volname "Toolbox" -srcfolder "$STAGE" -ov -format UDZO "dist-app/Toolbox-Mac-${arch}.dmg"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
