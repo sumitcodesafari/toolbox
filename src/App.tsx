@@ -51,6 +51,7 @@ import { ConnectGoogleModal } from './components/ConnectGoogleModal';
 import { HistoryDashboard } from './components/HistoryDashboard';
 import { ScanConflictModal } from './components/ScanConflictModal';
 import { SettingsDashboard } from './components/SettingsDashboard';
+import { ToolboxSettingsDashboard } from './components/ToolboxSettingsDashboard';
 import { VaultDashboard } from './components/VaultDashboard';
 
 type ViewTab = 'explorer' | 'safe_cleanup' | 'largest_files' | 'largest_folders';
@@ -151,7 +152,7 @@ export function App() {
 
   const [appSettings, setAppSettings] = useState<AppSettings>({ deleteMode: 'permanent', autoUpdate: true });
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
-  const [activeView, setActiveView] = useState<'storage' | 'history' | 'settings' | 'vault' | 'git'>('storage');
+  const [activeView, setActiveView] = useState<'storage' | 'history' | 'settings' | 'toolbox-settings' | 'vault' | 'git'>('storage');
 
   const [activeScanTarget, setActiveScanTarget] = useState<string | null>(null);
   const [scanStartedAt, setScanStartedAt] = useState<number | null>(null);
@@ -630,9 +631,9 @@ export function App() {
         </button>
         <button
           type="button"
-          className={`rail-btn ${activeView === 'settings' ? 'active' : ''}`}
+          className={`rail-btn ${activeView === 'toolbox-settings' ? 'active' : ''}`}
           style={{ marginTop: 'auto', position: 'relative' }}
-          onClick={() => setActiveView('settings')}
+          onClick={() => setActiveView('toolbox-settings')}
           title="Toolbox Settings & Updates"
         >
           <Settings size={18} />
@@ -849,24 +850,6 @@ export function App() {
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Settings size={14} color="#94a3b8" />
               <span>Settings</span>
-              {updateBadgeCount > 0 && (
-                <span
-                  style={{
-                    minWidth: 16,
-                    height: 16,
-                    padding: '0 5px',
-                    borderRadius: 999,
-                    background: '#ef4444',
-                    color: '#fff',
-                    fontSize: 10,
-                    fontWeight: 700,
-                    lineHeight: '16px',
-                    textAlign: 'center',
-                  }}
-                >
-                  {updateBadgeCount}
-                </span>
-              )}
             </span>
             <span style={{ fontSize: 10.5, color: '#64748b' }}>
               {appSettings.deleteMode === 'recycle' ? 'Recycle Bin' : 'Permanent'}
@@ -901,10 +884,18 @@ export function App() {
           <VaultDashboard />
         ) : activeView === 'git' ? (
           <GitAccountsDashboard />
+        ) : activeView === 'toolbox-settings' ? (
+          <ToolboxSettingsDashboard
+            settings={appSettings}
+            updateInfo={updateInfo}
+            onSave={async (next) => {
+              const saved = await window.diskLens.saveSettings(next);
+              setAppSettings(saved);
+            }}
+          />
         ) : activeView === 'settings' ? (
           <SettingsDashboard
             settings={appSettings}
-            updateInfo={updateInfo}
             onSave={async (next) => {
               const saved = await window.diskLens.saveSettings(next);
               setAppSettings(saved);
