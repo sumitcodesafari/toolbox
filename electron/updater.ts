@@ -234,17 +234,14 @@ export class UpdateManager {
 
       this.emit({ downloading: false, downloadProgress: 100, installing: true });
 
-      if (this.info.assetUpdatedAt) {
-        await this.writeState({
-          installedUpdatedAt: this.info.assetUpdatedAt,
-          ignoredUpdatedAt: undefined,
-        });
-      }
+      const nextStateJson = this.info.assetUpdatedAt
+        ? JSON.stringify({ installedUpdatedAt: this.info.assetUpdatedAt }, null, 2)
+        : '';
 
       if (process.platform === 'win32') {
-        await this.installWindows(tempFile);
+        await this.installWindows(tempFile, nextStateJson);
       } else if (process.platform === 'darwin') {
-        await this.installMac(tempFile);
+        await this.installMac(tempFile, nextStateJson);
       } else {
         throw new Error('Unsupported platform for auto-install');
       }
@@ -260,7 +257,7 @@ export class UpdateManager {
     }
   }
 
-  private async installWindows(downloadedExe: string): Promise<void> {
+  private async installWindows(downloadedExe: string, nextStateJson: string): Promise<void> {
     const targetExe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
     if (!app.isPackaged) {
       throw new Error('In-app install requires the packaged app. Downloaded to: ' + downloadedExe);
@@ -269,13 +266,32 @@ export class UpdateManager {
     const scriptPath = path.join(app.getPath('temp'), `toolbox-apply-${Date.now()}.ps1`);
     const escapedSrc = downloadedExe.replace(/'/g, "''");
     const escapedDst = targetExe.replace(/'/g, "''");
+    const escapedState = this.statePath.replace(/'/g, "''");
+    const escapedStateJson = nextStateJson.replace(/'/g, "''");
+
     const psScript = [
       `$pidToWait = ${process.pid}`,
       `while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }`,
-      `Copy-Item -LiteralPath '${escapedSrc}' -Destination '${escapedDst}' -Force`,
-      `Remove-Item -LiteralPath '${escapedSrc}' -Force -ErrorAction SilentlyContinue`,
-      `Start-Process -FilePath '${escapedDst}'`,
-    ].join('\r\n');
+      `$copied = $false`,
+      `for ($i = 0; $i -lt 40; $i++) {`,
+      `  try {`,
+      `    Copy-Item -LiteralPath '${escapedSrc}' -Destination '${escapedDst}' -Force -ErrorAction Stop`,
+      `    $copied = $true`,
+      `    break`,
+      `  } catch {`,
+      `    Start-Sleep -Milliseconds 400`,
+      `  }`,
+      `}`,
+      `if ($copied) {`,
+      nextStateJson
+        ? `  Set-Content -LiteralPath '${escapedState}' -Value '${escapedStateJson}' -Encoding UTF8`
+        : '',
+      `  Remove-Item -LiteralPath '${escapedSrc}' -Force -ErrorAction SilentlyContinue`,
+      `  Start-Process -FilePath '${escapedDst}'`,
+      `}`,
+    ]
+      .filter(Boolean)
+      .join('\r\n');
 
     await fs.promises.writeFile(scriptPath, psScript, 'utf8');
     const child = spawn(
@@ -287,7 +303,7 @@ export class UpdateManager {
     app.quit();
   }
 
-  private async installMac(downloadedDmg: string): Promise<void> {
+  private async installMac(downloadedDmg: string, nextStateJson: string): Promise<void> {
     if (!app.isPackaged) {
       throw new Error('In-app install requires the packaged app. Downloaded to: ' + downloadedDmg);
     }
@@ -319,10 +335,13 @@ export class UpdateManager {
       `rm -rf "${targetApp}"`,
       `ditto "${sourceApp}" "${targetApp}"`,
       `xattr -cr "${targetApp}" || true`,
+      nextStateJson ? `cat <<'EOF' > "${this.statePath}"\n${nextStateJson}\nEOF` : '',
       `hdiutil detach "${mountDir}" -quiet || true`,
       `rm -f "${downloadedDmg}"`,
       `open "${targetApp}"`,
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
 
     const child = spawn('/bin/sh', ['-c', script], {
       detached: true,
