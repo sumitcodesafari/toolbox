@@ -55,7 +55,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onSave({ deleteMode });
+      await onSave({ deleteMode, autoUpdate: settings.autoUpdate });
       onClose();
     } finally {
       setSaving(false);

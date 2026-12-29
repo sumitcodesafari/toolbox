@@ -38,6 +38,7 @@ import {
   SafeCleanupItem,
   ScanProgress,
   ScanResult,
+  UpdateInfo,
 } from './types';
 import { CATEGORY_COLORS, formatBytes, formatDate } from './utils/format';
 import { CircleChart } from './components/CircleChart';
@@ -148,7 +149,8 @@ export function App() {
   const [folderHistory, setFolderHistory] = useState<string[]>([]);
   const [folderHistoryIdx, setFolderHistoryIdx] = useState<number>(-1);
 
-  const [appSettings, setAppSettings] = useState<AppSettings>({ deleteMode: 'permanent' });
+  const [appSettings, setAppSettings] = useState<AppSettings>({ deleteMode: 'permanent', autoUpdate: true });
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [activeView, setActiveView] = useState<'storage' | 'history' | 'settings' | 'vault' | 'git'>('storage');
 
   const [activeScanTarget, setActiveScanTarget] = useState<string | null>(null);
@@ -228,6 +230,12 @@ export function App() {
     const unsubScan = window.diskLens.onScanProgress((prog) => {
       setScanProgress(prog);
     });
+    window.diskLens.getUpdateStatus().then((st) => {
+      if (st) setUpdateInfo(st);
+    }).catch(() => {});
+    const unsubUpdate = window.diskLens.onUpdateStatus((info) => {
+      setUpdateInfo(info);
+    });
     const unsubImpact = window.diskLens.onImpactProgress((prog) => {
       setImpactProgress(prog);
     });
@@ -236,6 +244,7 @@ export function App() {
     });
     return () => {
       unsubScan();
+      unsubUpdate();
       unsubImpact();
       unsubCleanup();
     };
@@ -565,6 +574,8 @@ export function App() {
     activeView === 'storage' || activeView === 'history' || activeView === 'settings';
   const showDrawer = activeView === 'storage' && Boolean(impactReport || impactLoading);
   const activeScanIsGoogle = Boolean(activeScanTarget?.startsWith('gdrive://'));
+  const updateBadgeCount =
+    appSettings.autoUpdate && updateInfo?.available && !updateInfo.ignored ? 1 : 0;
 
   return (
     <>
@@ -616,6 +627,37 @@ export function App() {
         >
           <GitBranch size={18} />
           <span>Git</span>
+        </button>
+        <button
+          type="button"
+          className={`rail-btn ${activeView === 'settings' ? 'active' : ''}`}
+          style={{ marginTop: 'auto', position: 'relative' }}
+          onClick={() => setActiveView('settings')}
+          title="Toolbox Settings & Updates"
+        >
+          <Settings size={18} />
+          <span>Settings</span>
+          {updateBadgeCount > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: 4,
+                right: 6,
+                minWidth: 16,
+                height: 16,
+                padding: '0 4px',
+                borderRadius: 999,
+                background: '#ef4444',
+                color: '#fff',
+                fontSize: 10,
+                fontWeight: 700,
+                lineHeight: '16px',
+                textAlign: 'center',
+              }}
+            >
+              {updateBadgeCount}
+            </span>
+          )}
         </button>
       </nav>
 
@@ -807,6 +849,24 @@ export function App() {
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Settings size={14} color="#94a3b8" />
               <span>Settings</span>
+              {updateBadgeCount > 0 && (
+                <span
+                  style={{
+                    minWidth: 16,
+                    height: 16,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: '#ef4444',
+                    color: '#fff',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    lineHeight: '16px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {updateBadgeCount}
+                </span>
+              )}
             </span>
             <span style={{ fontSize: 10.5, color: '#64748b' }}>
               {appSettings.deleteMode === 'recycle' ? 'Recycle Bin' : 'Permanent'}
@@ -844,6 +904,7 @@ export function App() {
         ) : activeView === 'settings' ? (
           <SettingsDashboard
             settings={appSettings}
+            updateInfo={updateInfo}
             onSave={async (next) => {
               const saved = await window.diskLens.saveSettings(next);
               setAppSettings(saved);

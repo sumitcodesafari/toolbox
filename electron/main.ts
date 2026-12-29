@@ -12,6 +12,7 @@ import { GoogleDriveManager } from './googleDrive';
 import { DeleteHistoryManager } from './history';
 import { analyzeDeleteImpact } from './impact';
 import { isRunningAsAdmin, scanDirectory } from './scanner';
+import { UpdateManager } from './updater';
 import { VaultManager } from './vault';
 import { startVaultBridgeServer } from './vaultBridge';
 import {
@@ -24,6 +25,7 @@ import {
   DriveInfo,
   GitProvider,
   GoogleOAuthConfig,
+  UpdateInfo,
   VaultCategory,
 } from './types';
 
@@ -42,6 +44,7 @@ let googleManager: GoogleDriveManager | null = null;
 let historyManager: DeleteHistoryManager | null = null;
 let vaultManager: VaultManager | null = null;
 let gitAccountsManager: GitAccountsManager | null = null;
+let updateManager: UpdateManager | null = null;
 
 function findNodeByPath(root: DiskNode | null, targetPath: string): DiskNode | undefined {
   if (!root) return undefined;
@@ -134,9 +137,10 @@ async function readAppSettings(): Promise<AppSettings> {
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       deleteMode: parsed.deleteMode === 'recycle' ? 'recycle' : 'permanent',
+      autoUpdate: parsed.autoUpdate !== false,
     };
   } catch {
-    return { deleteMode: 'permanent' };
+    return { deleteMode: 'permanent', autoUpdate: true };
   }
 }
 
@@ -144,6 +148,7 @@ async function writeAppSettings(next: AppSettings): Promise<AppSettings> {
   const settingsPath = path.join(app.getPath('userData'), 'settings.json');
   const clean: AppSettings = {
     deleteMode: next.deleteMode === 'recycle' ? 'recycle' : 'permanent',
+    autoUpdate: next.autoUpdate !== false,
   };
   await fs.promises.mkdir(path.dirname(settingsPath), { recursive: true });
   await fs.promises.writeFile(settingsPath, JSON.stringify(clean, null, 2), 'utf8');
@@ -197,11 +202,22 @@ app.whenReady().then(() => {
   historyManager = new DeleteHistoryManager(userData);
   vaultManager = new VaultManager(userData);
   gitAccountsManager = new GitAccountsManager(userData);
+  updateManager = new UpdateManager(userData, (info: UpdateInfo) => {
+    mainWindow?.webContents.send('update:status', info);
+  });
   vaultManager.onChange(() => {
     mainWindow?.webContents.send('vault:changed');
   });
   startVaultBridgeServer(vaultManager);
   createWindow();
+
+  readAppSettings().then((settings) => {
+    if (settings.autoUpdate) {
+      setTimeout(() => {
+        updateManager?.checkForUpdates().catch(() => {});
+      }, 3000);
+    }
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -225,7 +241,28 @@ ipcMain.handle('settings:get', async () => {
 });
 
 ipcMain.handle('settings:save', async (_event, next: AppSettings) => {
-  return writeAppSettings(next);
+  const saved = await writeAppSettings(next);
+  if (saved.autoUpdate) {
+    updateManager?.checkForUpdates().catch(() => {});
+  }
+  return saved;
+});
+
+ipcMain.handle('update:getStatus', async () => {
+  return updateManager ? updateManager.getStatus() : null;
+});
+
+ipcMain.handle('update:check', async () => {
+  return updateManager ? updateManager.checkForUpdates() : null;
+});
+
+ipcMain.handle('update:downloadAndInstall', async () => {
+  if (!updateManager) throw new Error('Update manager not ready');
+  return updateManager.downloadAndInstall();
+});
+
+ipcMain.handle('update:ignore', async () => {
+  return updateManager ? updateManager.ignoreUpdate() : null;
 });
 
 ipcMain.handle('env:getStatus', async () => {

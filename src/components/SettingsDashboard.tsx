@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Cpu,
+  Download,
   RefreshCw,
   RotateCcw,
   Save,
@@ -10,10 +11,12 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { AppSettings, DeleteMode, EnvironmentStatus } from '../types';
+import { AppSettings, DeleteMode, EnvironmentStatus, UpdateInfo } from '../types';
+import { formatBytes } from '../utils/format';
 
 interface SettingsDashboardProps {
   settings: AppSettings;
+  updateInfo: UpdateInfo | null;
   onSave: (next: AppSettings) => Promise<void>;
 }
 
@@ -21,10 +24,12 @@ type SettingsTab = 'general' | 'environment';
 
 export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   settings,
+  updateInfo,
   onSave,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [deleteMode, setDeleteMode] = useState<DeleteMode>(settings.deleteMode);
+  const [autoUpdate, setAutoUpdate] = useState<boolean>(settings.autoUpdate);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -34,7 +39,8 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 
   useEffect(() => {
     setDeleteMode(settings.deleteMode);
-  }, [settings.deleteMode]);
+    setAutoUpdate(settings.autoUpdate);
+  }, [settings.deleteMode, settings.autoUpdate]);
 
   const loadEnvironment = useCallback(async () => {
     setEnvLoading(true);
@@ -57,12 +63,17 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     setSaving(true);
     setSavedNotice(false);
     try {
-      await onSave({ deleteMode });
+      await onSave({ deleteMode, autoUpdate });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleToggleAutoUpdate = async (checked: boolean) => {
+    setAutoUpdate(checked);
+    await onSave({ deleteMode, autoUpdate: checked });
   };
 
   const totalDeps = envStatus?.dependencies.length ?? 0;
@@ -198,7 +209,153 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
         </div>
 
         {activeTab === 'general' ? (
-          <div className="panel" style={{ marginTop: 16, padding: 18 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 16 }}>
+            {/* Auto-Update & Update Review Panel */}
+            <div className="panel" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
+                    App Auto-Update
+                  </div>
+                  <div style={{ fontSize: 12, color: '#94a3b8' }}>
+                    Automatically check GitHub Releases for new Toolbox builds and notify you in Settings.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={Boolean(updateInfo?.checking || updateInfo?.downloading || updateInfo?.installing)}
+                  onClick={() => window.diskLens.checkForUpdates()}
+                >
+                  <RefreshCw size={13} className={updateInfo?.checking ? 'spin' : undefined} />
+                  {updateInfo?.checking ? 'Checking...' : 'Check for Updates'}
+                </button>
+              </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  marginTop: 14,
+                  padding: '11px 14px',
+                  borderRadius: 10,
+                  background: '#0b0f17',
+                  border: '1px solid #253047',
+                  cursor: 'pointer',
+                  maxWidth: 680,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={autoUpdate}
+                  onChange={(e) => void handleToggleAutoUpdate(e.target.checked)}
+                />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>
+                    Enable automatic update checks (Recommended)
+                  </div>
+                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
+                    Shows a badge on Settings when a new version is available so you can review and install it.
+                  </div>
+                </div>
+              </label>
+
+              {updateInfo?.error && (
+                <div style={{ marginTop: 12, fontSize: 12, color: '#f87171', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <XCircle size={14} />
+                  {updateInfo.error}
+                </div>
+              )}
+
+              {updateInfo?.available && !updateInfo.ignored ? (
+                <div
+                  style={{
+                    marginTop: 14,
+                    padding: 14,
+                    borderRadius: 10,
+                    background: 'rgba(59, 130, 246, 0.1)',
+                    border: '1px solid rgba(59, 130, 246, 0.45)',
+                    maxWidth: 680,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, color: '#93c5fd', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Download size={15} />
+                      New Update Available: {updateInfo.releaseName || 'Toolbox Latest'}
+                    </div>
+                    <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
+                      {updateInfo.assetName}
+                      {updateInfo.assetSize ? ` · ${formatBytes(updateInfo.assetSize)}` : ''}
+                      {updateInfo.publishedAt ? ` · ${new Date(updateInfo.publishedAt).toLocaleString()}` : ''}
+                    </span>
+                  </div>
+
+                  {updateInfo.releaseNotes && (
+                    <div style={{ fontSize: 12, color: '#cbd5e1', marginTop: 8, whiteSpace: 'pre-wrap' }}>
+                      {updateInfo.releaseNotes}
+                    </div>
+                  )}
+
+                  {(updateInfo.downloading || updateInfo.installing) && (
+                    <div style={{ marginTop: 10 }}>
+                      <div style={{ fontSize: 11.5, color: '#93c5fd', marginBottom: 4 }}>
+                        {updateInfo.installing
+                          ? 'Installing update and restarting Toolbox...'
+                          : `Downloading update... ${updateInfo.downloadProgress}%`}
+                      </div>
+                      <div style={{ height: 6, borderRadius: 999, background: '#0f172a', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${updateInfo.installing ? 100 : updateInfo.downloadProgress}%`,
+                            height: '100%',
+                            background: '#3b82f6',
+                            transition: 'width 0.15s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 12 }}>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={updateInfo.downloading || updateInfo.installing}
+                      onClick={() => void window.diskLens.downloadAndInstallUpdate()}
+                    >
+                      <Download size={14} />
+                      {updateInfo.installing
+                        ? 'Installing...'
+                        : updateInfo.downloading
+                          ? `Downloading ${updateInfo.downloadProgress}%`
+                          : 'Download & Install'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={updateInfo.downloading || updateInfo.installing}
+                      onClick={() => void window.diskLens.ignoreUpdate()}
+                    >
+                      Ignore
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                updateInfo?.lastCheckedAt &&
+                !updateInfo.checking &&
+                !updateInfo.error && (
+                  <div style={{ marginTop: 10, fontSize: 12, color: '#34d399', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <CheckCircle2 size={14} />
+                    {updateInfo.ignored
+                      ? 'Update ignored for now. Click Check for Updates or Download anytime.'
+                      : `You are up to date (checked ${new Date(updateInfo.lastCheckedAt).toLocaleTimeString()}).`}
+                  </div>
+                )
+              )}
+            </div>
+
+          <div className="panel" style={{ padding: 18 }}>
             <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>
               Default Deletion Preference
             </div>
@@ -286,6 +443,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                 </span>
               )}
             </div>
+          </div>
           </div>
         ) : (
           <div className="panel" style={{ marginTop: 16, padding: 18 }}>

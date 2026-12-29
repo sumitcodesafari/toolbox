@@ -96,6 +96,25 @@ export type DeleteMode = 'permanent' | 'recycle';
 
 export interface AppSettings {
   deleteMode: DeleteMode;
+  autoUpdate: boolean;
+}
+
+export interface UpdateInfo {
+  available: boolean;
+  checking: boolean;
+  downloading: boolean;
+  downloadProgress: number;
+  installing: boolean;
+  ignored: boolean;
+  assetName: string | null;
+  assetSize: number | null;
+  downloadUrl: string | null;
+  publishedAt: string | null;
+  releaseName: string | null;
+  releaseNotes: string | null;
+  assetUpdatedAt: string | null;
+  error: string | null;
+  lastCheckedAt: number | null;
 }
 
 export interface DeleteResult {

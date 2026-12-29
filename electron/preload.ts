@@ -21,6 +21,7 @@ import {
   QuickTarget,
   ScanProgress,
   ScanResult,
+  UpdateInfo,
   VaultCategory,
   VaultEntry,
   VaultSnapshot,
@@ -35,6 +36,11 @@ export interface DiskLensAPI {
   clearHistory: () => Promise<boolean>;
   getSettings: () => Promise<AppSettings>;
   saveSettings: (next: AppSettings) => Promise<AppSettings>;
+  getUpdateStatus: () => Promise<UpdateInfo | null>;
+  checkForUpdates: () => Promise<UpdateInfo | null>;
+  downloadAndInstallUpdate: () => Promise<UpdateInfo | null>;
+  ignoreUpdate: () => Promise<UpdateInfo | null>;
+  onUpdateStatus: (callback: (info: UpdateInfo) => void) => () => void;
   getEnvironmentStatus: () => Promise<EnvironmentStatus>;
   getVaultSnapshot: () => Promise<VaultSnapshot>;
   upsertVaultEntry: (input: {
@@ -146,6 +152,15 @@ const api: DiskLensAPI = {
   clearHistory: () => ipcRenderer.invoke('history:clear'),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (next) => ipcRenderer.invoke('settings:save', next),
+  getUpdateStatus: () => ipcRenderer.invoke('update:getStatus'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadAndInstallUpdate: () => ipcRenderer.invoke('update:downloadAndInstall'),
+  ignoreUpdate: () => ipcRenderer.invoke('update:ignore'),
+  onUpdateStatus: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, info: UpdateInfo) => callback(info);
+    ipcRenderer.on('update:status', listener);
+    return () => ipcRenderer.removeListener('update:status', listener);
+  },
   getEnvironmentStatus: () => ipcRenderer.invoke('env:getStatus'),
   getVaultSnapshot: () => ipcRenderer.invoke('vault:getSnapshot'),
   upsertVaultEntry: (input) => ipcRenderer.invoke('vault:upsertEntry', input),
