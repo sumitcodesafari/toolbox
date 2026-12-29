@@ -321,6 +321,7 @@ export function App() {
 
   // Selecting any drive/quick location/Google Drive ONLY shows its previous/paused scan (or "No scan yet")
   const selectTarget = async (targetPath: string) => {
+    selectedTargetRef.current = targetPath;
     setActiveView('storage');
     setSelectedTargetPath(targetPath);
     setScanError(null);
@@ -331,6 +332,7 @@ export function App() {
 
     try {
       const cached = await window.diskLens.getCachedScan(targetPath);
+      if (selectedTargetRef.current !== targetPath) return;
       if (cached) {
         setScanResult(cached);
         resetHistoryTo(cached.root.path);
@@ -626,11 +628,17 @@ export function App() {
           </div>
           <div style={{ flex: 1 }}>
             <h1>DiskLens</h1>
-            <p>{isAdmin ? 'Admin Mode (MFT Ready)' : 'Standard User Mode'}</p>
+            <p>
+              {navigator.platform.toLowerCase().includes('win')
+                ? isAdmin
+                  ? 'Admin Mode (MFT Ready)'
+                  : 'Standard User Mode'
+                : 'macOS Storage Mode'}
+            </p>
           </div>
         </div>
 
-        {!isAdmin && (
+        {!isAdmin && navigator.platform.toLowerCase().includes('win') && (
           <button
             type="button"
             className="btn-secondary"

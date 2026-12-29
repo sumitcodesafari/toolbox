@@ -255,12 +255,46 @@ export async function scanDirectory(
     }
   };
 
-  async function walk(currentPath: string, depth: number): Promise<DiskNode> {
+  const MAX_TREE_DEPTH = 6;
+  const MAX_CHILDREN_PER_DIR = 80;
+  const isMacRootScan = process.platform === 'darwin' && resolvedRoot === '/';
+
+  async function walk(currentPath: string, depth: number, direntHint?: fs.Dirent): Promise<DiskNode> {
     if (options?.signal?.aborted) {
       throw new Error('SCAN_ABORTED');
     }
 
     const name = path.basename(currentPath) || currentPath;
+
+    if (isMacRootScan && (currentPath === '/dev' || currentPath === '/System/Volumes')) {
+      return {
+        name,
+        path: currentPath,
+        size: 0,
+        isDirectory: true,
+        fileCount: 0,
+        folderCount: 0,
+        extension: '',
+        category: 'system',
+        modifiedAt: 0,
+        children: [],
+      };
+    }
+
+    if (direntHint?.isSymbolicLink()) {
+      return {
+        name,
+        path: currentPath,
+        size: 0,
+        isDirectory: false,
+        fileCount: 1,
+        folderCount: 0,
+        extension: path.extname(name).toLowerCase(),
+        category: 'system',
+        modifiedAt: 0,
+      };
+    }
+
     let lstat: fs.Stats;
     try {
       lstat = await fs.promises.lstat(currentPath);
@@ -323,6 +357,9 @@ export async function scanDirectory(
     }
 
     stats.scannedFolders += 1;
+    if (stats.scannedFolders % 64 === 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     emitProgress(currentPath);
 
     let entries: fs.Dirent[] = [];
@@ -353,7 +390,7 @@ export async function scanDirectory(
       }
       const batch = entries.slice(i, i + BATCH_SIZE);
       const batchResults = await Promise.all(
-        batch.map((entry) => walk(path.join(currentPath, entry.name), depth + 1))
+        batch.map((entry) => walk(path.join(currentPath, entry.name), depth + 1, entry))
       );
       children.push(...batchResults);
     }
@@ -368,6 +405,8 @@ export async function scanDirectory(
     }
 
     children.sort((a, b) => b.size - a.size);
+    const prunedChildren =
+      depth < MAX_TREE_DEPTH ? children.slice(0, MAX_CHILDREN_PER_DIR) : [];
 
     const folderNode: DiskNode = {
       name,
@@ -379,7 +418,7 @@ export async function scanDirectory(
       extension: '',
       category: 'other',
       modifiedAt: lstat.mtimeMs,
-      children,
+      children: prunedChildren,
     };
 
     if (depth > 0 && totalSize > 0) {
