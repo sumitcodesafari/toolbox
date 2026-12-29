@@ -93,7 +93,7 @@ export class UpdateManager {
   private async readState(): Promise<UpdateStateFile> {
     try {
       const raw = await fs.promises.readFile(this.statePath, 'utf8');
-      return JSON.parse(raw) as UpdateStateFile;
+      return JSON.parse(raw.replace(/^\uFEFF/, '')) as UpdateStateFile;
     } catch {
       return {};
     }
@@ -269,22 +269,25 @@ export class UpdateManager {
     const escapedState = this.statePath.replace(/'/g, "''");
     const escapedStateJson = nextStateJson.replace(/'/g, "''");
 
+    const logPath = path.join(app.getPath('temp'), 'toolbox-updater.log').replace(/'/g, "''");
     const psScript = [
+      `$ErrorActionPreference = 'Continue'`,
       `$pidToWait = ${process.pid}`,
       `while (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }`,
       `$copied = $false`,
-      `for ($i = 0; $i -lt 40; $i++) {`,
+      `for ($i = 0; $i -lt 50; $i++) {`,
       `  try {`,
       `    Copy-Item -LiteralPath '${escapedSrc}' -Destination '${escapedDst}' -Force -ErrorAction Stop`,
       `    $copied = $true`,
       `    break`,
       `  } catch {`,
+      `    if ($i -eq 49) { Add-Content -LiteralPath '${logPath}' -Value "$(Get-Date) Copy failed: $_" }`,
       `    Start-Sleep -Milliseconds 400`,
       `  }`,
       `}`,
       `if ($copied) {`,
       nextStateJson
-        ? `  Set-Content -LiteralPath '${escapedState}' -Value '${escapedStateJson}' -Encoding UTF8`
+        ? `  [System.IO.File]::WriteAllText('${escapedState}', '${escapedStateJson}', (New-Object System.Text.UTF8Encoding $false))`
         : '',
       `  Remove-Item -LiteralPath '${escapedSrc}' -Force -ErrorAction SilentlyContinue`,
       `  Start-Process -FilePath '${escapedDst}'`,
