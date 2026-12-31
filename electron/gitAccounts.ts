@@ -24,7 +24,12 @@ interface GitAccountsStore {
   version: 1;
   backupCreated: boolean;
   lastActiveAccountId: string | null;
+  managedInsteadOfHosts?: string[];
   accounts: GitAccount[];
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export interface GitAccountsManagerOptions {
@@ -178,6 +183,9 @@ export class GitAccountsManager {
         version: 1,
         backupCreated: Boolean(parsed.backupCreated),
         lastActiveAccountId: parsed.lastActiveAccountId ?? null,
+        managedInsteadOfHosts: Array.isArray(parsed.managedInsteadOfHosts)
+          ? parsed.managedInsteadOfHosts
+          : [],
         accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
       };
     } catch {
@@ -185,6 +193,7 @@ export class GitAccountsManager {
         version: 1,
         backupCreated: false,
         lastActiveAccountId: null,
+        managedInsteadOfHosts: [],
         accounts: [],
       };
       await this.saveStore(initial);
@@ -251,8 +260,40 @@ export class GitAccountsManager {
       const nextSshConfig = mergeManagedSshConfig(prevSshRaw, activeAccounts);
       await fs.promises.writeFile(this.sshConfigPath, nextSshConfig, { encoding: 'utf8', mode: 0o600 });
 
+      const env = this.getScopedEnv();
+      const activeHosts = Array.from(new Set(activeAccounts.map((a) => a.host).filter(Boolean)));
+      const prevManagedHosts = nextStore.managedInsteadOfHosts ?? [];
+
+      // Rewrite https://<host>/ -> git@<host>: so `git clone https://...` and HTTPS remotes use the active SSH key
+      for (const host of activeHosts) {
+        await this.gitConfigRunner(
+          ['config', '--global', '--replace-all', `url.git@${host}:.insteadOf`, `https://${host}/`],
+          env
+        );
+      }
+
+      for (const host of prevManagedHosts) {
+        if (!activeHosts.includes(host)) {
+          try {
+            await this.gitConfigRunner(
+              [
+                'config',
+                '--global',
+                '--unset-all',
+                `url.git@${host}:.insteadOf`,
+                `^https://${escapeRegExp(host)}/$`,
+              ],
+              env
+            );
+          } catch {
+            // git config exits with code 5 when key/section is already absent
+          }
+        }
+      }
+
+      nextStore.managedInsteadOfHosts = activeHosts;
+
       if (identityToApply) {
-        const env = this.getScopedEnv();
         await this.gitConfigRunner(['config', '--global', 'user.name', identityToApply.name], env);
         await this.gitConfigRunner(['config', '--global', 'user.email', identityToApply.email], env);
       }
@@ -396,11 +437,15 @@ export class GitAccountsManager {
     } else {
       target.enabled = false;
       target.updatedAt = Date.now();
+      let nextIdentity: { name: string; email: string } | null = null;
       if (store.lastActiveAccountId === target.id) {
         const nextActive = store.accounts.find((a) => a.enabled);
         store.lastActiveAccountId = nextActive ? nextActive.id : null;
+        if (nextActive) {
+          nextIdentity = { name: nextActive.commitName, email: nextActive.commitEmail };
+        }
       }
-      await this.applySystemConfig(store, null);
+      await this.applySystemConfig(store, nextIdentity);
     }
 
     return this.getSnapshot();
@@ -413,14 +458,18 @@ export class GitAccountsManager {
 
     const wasEnabled = target.enabled;
     store.accounts = store.accounts.filter((a) => a.id !== id);
+    let nextIdentity: { name: string; email: string } | null = null;
     if (store.lastActiveAccountId === id) {
       const nextActive = store.accounts.find((a) => a.enabled);
       store.lastActiveAccountId = nextActive ? nextActive.id : null;
+      if (nextActive) {
+        nextIdentity = { name: nextActive.commitName, email: nextActive.commitEmail };
+      }
     }
 
     // Never delete SSH key files on disk
     if (wasEnabled) {
-      await this.applySystemConfig(store, null);
+      await this.applySystemConfig(store, nextIdentity);
     } else {
       await this.saveStore(store);
     }

@@ -428,7 +428,7 @@ export const GitAccountsDashboard: React.FC = () => {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#60a5fa', fontSize: 11.5 }}>
             <ShieldCheck size={13} />
-            <span>{snapshot?.backupCreated ? 'Backups saved' : 'Auto-backup ready'} · Managed SSH block</span>
+            <span>{snapshot?.backupCreated ? 'Backups saved' : 'Auto-backup ready'} · Managed SSH &amp; HTTPS→SSH</span>
           </div>
         </div>
 

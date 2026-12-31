@@ -108,8 +108,23 @@ describe('Toolbox Git Accounts Manager (isolated temp HOME)', () => {
     expect(sshContent).not.toContain('id_ed25519_work');
     expect(sshContent).toContain('IdentitiesOnly yes');
 
-    // Disable Personal GitHub and delete Work GitHub -> key files must remain on disk
-    await manager.setAccountEnabled(ghPersonal.id, false);
+    // Verify ~/.gitconfig rewrites HTTPS URLs to SSH for active hosts
+    const gitConfigAfterEnable = fs.readFileSync(path.join(tempHome, '.gitconfig'), 'utf8');
+    expect(gitConfigAfterEnable).toContain('[url "git@github.com:"]');
+    expect(gitConfigAfterEnable).toContain('insteadOf = https://github.com/');
+    expect(gitConfigAfterEnable).toContain('[url "git@gitlab.com:"]');
+    expect(gitConfigAfterEnable).toContain('insteadOf = https://gitlab.com/');
+
+    // Disable Personal GitHub -> should fall back global identity to remaining active account (Work GitLab)
+    // and remove github.com insteadOf while keeping gitlab.com insteadOf
+    snap = await manager.setAccountEnabled(ghPersonal.id, false);
+    expect(snap.globalIdentity.name).toBe('GL Dev');
+    expect(snap.globalIdentity.email).toBe('gl@company.com');
+    const gitConfigAfterDisable = fs.readFileSync(path.join(tempHome, '.gitconfig'), 'utf8');
+    expect(gitConfigAfterDisable).not.toContain('[url "git@github.com:"]');
+    expect(gitConfigAfterDisable).toContain('[url "git@gitlab.com:"]');
+
+    // Delete Work GitHub -> key files must remain on disk
     snap = await manager.deleteAccount(ghWork.id);
     expect(snap.accounts.find((a) => a.id === ghWork.id)).toBeUndefined();
     expect(fs.existsSync(key1)).toBe(true);
